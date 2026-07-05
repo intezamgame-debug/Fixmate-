@@ -1,0 +1,184 @@
+{
+  "app_name": "Service Connect",
+  "personality": "1 iOS-Native Clean",
+  "personality_one_liner": "A highly readable, native-feeling utility that builds trust through generous spacing, structural clarity, and a calm, reliable sage green palette.",
+  "color": {
+    "surface": "#FFFFFF",
+    "onSurface": "#1C1C1E",
+    "surfaceSecondary": "#F7F7F7",
+    "onSurfaceSecondary": "#3A3A3C",
+    "surfaceTertiary": "#EAEAEA",
+    "onSurfaceTertiary": "#636366",
+    "surfaceInverse": "#1C1C1E",
+    "onSurfaceInverse": "#FFFFFF",
+    "brand": "#4A7C59",
+    "brandPrimary": "#4A7C59",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#E8F0EA",
+    "onBrandSecondary": "#2E4D37",
+    "brandTertiary": "#F2F6F3",
+    "onBrandTertiary": "#4A7C59",
+    "success": "#34C759",
+    "onSuccess": "#FFFFFF",
+    "warning": "#D97706",
+    "onWarning": "#FFFFFF",
+    "error": "#FF3B30",
+    "onError": "#FFFFFF",
+    "info": "#8E8E93",
+    "onInfo": "#FFFFFF",
+    "border": "#E5E5EA",
+    "borderStrong": "#C7C7CC",
+    "divider": "#E5E5EA"
+  },
+  "color_dark": {
+    "surface": "#000000",
+    "onSurface": "#F2F2F7",
+    "surfaceSecondary": "#1C1C1E",
+    "onSurfaceSecondary": "#EBEBF5",
+    "surfaceTertiary": "#2C2C2E",
+    "onSurfaceTertiary": "#EBEBF5",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#000000",
+    "brand": "#5E9C71",
+    "brandPrimary": "#5E9C71",
+    "onBrandPrimary": "#000000",
+    "brandSecondary": "#1E3324",
+    "onBrandSecondary": "#85C299",
+    "brandTertiary": "#16261A",
+    "onBrandTertiary": "#5E9C71",
+    "success": "#32D74B",
+    "onSuccess": "#000000",
+    "warning": "#FF9F0A",
+    "onWarning": "#000000",
+    "error": "#FF453A",
+    "onError": "#000000",
+    "info": "#98989D",
+    "onInfo": "#000000",
+    "border": "#38383A",
+    "borderStrong": "#48484A",
+    "divider": "#38383A"
+  },
+  "typography": {
+    "displayFontFamily": "SpaceGrotesk_500Medium",
+    "textFontFamily": "PlusJakartaSans_500Medium",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous vertical rhythm and padding around content. Forms and cards need to breathe. Ensure primary CTA stays pinned above the safe area bottom.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": 1,
+  "navigation": "bottom_tabs",
+  "icon_set": "Ionicons",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Use blur on the bottom tab bar when content scrolls behind it.",
+      "Apply glass effects to the prominent floating SOS action button (red/error tint).",
+      "Use glass headers for sticky top navigation or bottom-sheet headers."
+    ],
+    "dont's": [
+      "Avoid applying blur to text-heavy regions, input fields, or dense service cards.",
+      "Do not blur images directly without a solid tinted layer beneath for readability."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Home (Customer)",
+      "purpose": "Primary discovery surface combining categories, popular services, and offers.",
+      "states": {
+        "loading": "Skeleton UI for hero banners and category grid.",
+        "empty": "N/A - Data always present.",
+        "error": "Centered error message: 'Could not load services.' with a Retry button."
+      },
+      "layout": "Sticky header with Location and Profile/Role toggle. Hero banner section with a glassmorphism overlay. 2-column or 3-column grid for Service Categories. Horizontal scroll for 'Popular Services'. Floating SOS button (pinned to bottom right, above tab bar, red tint + glass)."
+    },
+    {
+      "name": "Booking Flow: Time Picker",
+      "purpose": "Select a date and time slot within a 14-day window.",
+      "states": {
+        "loading": "Spinner centered on screen while fetching availability.",
+        "empty": "Illustration stating 'No slots available for this provider today.'",
+        "error": "Error message with Retry."
+      },
+      "layout": "Vertical day slider at the top (next 14 days), filtering a horizontal/grid list of time slots below. Available vs unavailable clearly visually separated (disabled states). Sticky bottom CTA 'Confirm Slot'."
+    },
+    {
+      "name": "Live Tracking",
+      "purpose": "Track provider's real-time location via map with direct contact options.",
+      "states": {
+        "loading": "Map skeleton/loading indicator.",
+        "empty": "N/A",
+        "error": "Fallback screen indicating 'Tracking unavailable, provider is on their way.'"
+      },
+      "layout": "Persistent map background (full screen minus safe areas). Bottom sheet anchored at the bottom displaying Provider Info, ETA, Call/Chat buttons, and a 'Cancel Booking' text link. Safe area respected under the sheet."
+    },
+    {
+      "name": "Provider Dashboard",
+      "purpose": "Hub for providers to manage incoming jobs, earnings, and availability.",
+      "states": {
+        "loading": "Skeleton list for jobs.",
+        "empty": "Illustration + text: 'No new job requests. Stay online to receive leads.'",
+        "error": "Error loading jobs."
+      },
+      "layout": "Header with 'Online/Offline' toggle. High-level metric cards for Earnings & Rating. List of incoming job requests with 'Accept/Reject' dual-action buttons. Jobs should have bold Space Grotesk typography for prices."
+    }
+  ],
+  "images": {
+    "hero_banner": {
+      "url": "https://images.pexels.com/photos/4203100/pexels-photo-4203100.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Clean minimalist home background"
+    },
+    "electrician_category": {
+      "url": "https://images.unsplash.com/photo-1751486289947-4f5f5961b3aa?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwxfHxlbGVjdHJpY2lhbiUyMHJlcGFpcmluZyUyMGhvbWUlMjB3aXJpbmd8ZW58MHx8fHwxNzgzMjc2NDI1fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Electrician wiring"
+    },
+    "plumber_category": {
+      "url": "https://images.pexels.com/photos/6419128/pexels-photo-6419128.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Plumber fixing water pipe"
+    },
+    "provider_avatar": {
+      "url": "https://images.unsplash.com/photo-1527980965255-d3b416303d12",
+      "alt": "Smiling handyman portrait"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly adhere to the '1 iOS-Native Clean' personality. Use PlusJakartaSans for body and SpaceGrotesk for numeric display (prices/ratings).",
+    "Never use blue, indigo, or purple. The primary brand color is Sage Green (#4A7C59).",
+    "Implement the Date/Time picker using a clean 2-step layout: Date slider followed by Time slot grid (disable unavailable slots).",
+    "For the SOS button, position it as a floating action button (FAB) above the bottom safe area (and above the tab bar). Use the 'error' color with glassmorphism to make it urgent but native-feeling.",
+    "For all images that display text on top (e.g. Hero banners, Provider profile header), use a vertical gradient scrim (transparent to >70% surfaceInverse) to ensure WCAG AA contrast.",
+    "When switching roles between Customer and Provider, swap the bottom tab navigation entirely.",
+    "Ensure the map tracking screen uses a persistent background layout with a Bottom Sheet layered on top, matching Uber/Urban Company patterns."
+  ]
+}
