@@ -1,119 +1,194 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  View, Text, StyleSheet, TextInput, KeyboardAvoidingView, Platform,
-  Pressable, ScrollView,
+  View, Text, StyleSheet, TextInput, KeyboardAvoidingView, Platform, Pressable, ScrollView,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from "firebase/auth";
 
 import { colors, radius, spacing, shadow } from "@/src/theme";
 import { Button } from "@/src/components/Button";
-import { api } from "@/src/api";
+import { auth } from "@/src/firebase";
+import { usersApi } from "@/src/data";
 import { useToast } from "@/src/components/Toast";
+import { useAuth } from "@/src/auth";
 
-export default function PhoneScreen() {
+const IS_WEB = Platform.OS === "web";
+
+export default function PhoneAuth() {
   const router = useRouter();
   const toast = useToast();
-  const [phone, setPhone] = useState("");
-  const [role, setRole] = useState<"customer" | "provider">("customer");
-  const [loading, setLoading] = useState(false);
+  const { refresh } = useAuth();
+  const params = useLocalSearchParams<{ role?: "customer" | "provider" }>();
+  const role = (params.role || "customer") as "customer" | "provider";
 
-  const submit = async () => {
-    if (phone.length < 10) {
-      toast.show("Please enter a valid phone number", "error");
+  const [phone, setPhone] = useState("");
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"phone" | "otp">("phone");
+  const [loading, setLoading] = useState(false);
+  const confirmRef = useRef<ConfirmationResult | null>(null);
+  const verifierRef = useRef<RecaptchaVerifier | null>(null);
+
+  useEffect(() => {
+    // Setup invisible reCAPTCHA on web
+    if (IS_WEB && !verifierRef.current) {
+      try {
+        verifierRef.current = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
+      } catch (e) {
+        console.warn("Recaptcha init failed", e);
+      }
+    }
+    return () => { try { verifierRef.current?.clear(); } catch {} };
+  }, []);
+
+  const sendOtp = async () => {
+    if (phone.length < 10) { toast.show("Enter a valid phone", "error"); return; }
+    if (!IS_WEB) {
+      toast.show(
+        "Phone OTP works only in the web preview or a native dev build. Please use Email login on mobile.",
+        "error",
+      );
       return;
     }
     setLoading(true);
     try {
       const full = phone.startsWith("+") ? phone : `+91${phone}`;
-      await api.sendOtp(full);
-      router.push({ pathname: "/auth/otp", params: { phone: full, role } });
+      const verifier = verifierRef.current!;
+      const confirm = await signInWithPhoneNumber(auth, full, verifier);
+      confirmRef.current = confirm;
+      setStep("otp");
+      toast.show("OTP sent", "success");
     } catch (e: any) {
-      toast.show(e.message || "Failed to send OTP", "error");
-    } finally {
-      setLoading(false);
-    }
+      toast.show(e?.message || "Failed to send OTP", "error");
+    } finally { setLoading(false); }
   };
+
+  const verifyOtp = async () => {
+    if (code.length !== 6 || !confirmRef.current) { toast.show("Enter 6-digit OTP", "error"); return; }
+    setLoading(true);
+    try {
+      const cred = await confirmRef.current.confirm(code);
+      const uid = cred.user.uid;
+      const existing = await usersApi.get(uid);
+      if (!existing) {
+        await usersApi.create(uid, {
+          role, name: name.trim() || undefined, phone: cred.user.phoneNumber || undefined,
+          ...(role === "provider" ? {
+            available: true, rating: 5, reviews_count: 0, earnings_total: 0,
+            skills: [], experience_years: 0, bio: "",
+          } : {}),
+        });
+      }
+      await refresh();
+      toast.show("Login successful", "success");
+      const prof = await usersApi.get(uid);
+      if (prof?.role === "provider") router.replace("/jobs");
+      else router.replace("/home");
+    } catch (e: any) {
+      toast.show(e?.message || "Invalid OTP", "error");
+    } finally { setLoading(false); }
+  };
+
+  const digits = code.padEnd(6, " ").split("");
+  const inputRef = useRef<TextInput>(null);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
-      <LinearGradient
-        colors={[colors.brandTertiary, colors.surface]}
-        style={StyleSheet.absoluteFill}
-      />
+      <LinearGradient colors={[colors.brandTertiary, colors.surface]} style={StyleSheet.absoluteFill} />
       <SafeAreaView style={{ flex: 1 }}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1 }}
-        >
-          <ScrollView
-            contentContainerStyle={styles.container}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View style={styles.logoWrap}>
-              <View style={styles.logoBadge}>
-                <Ionicons name="construct" size={40} color={colors.onBrandPrimary} />
-              </View>
-              <Text style={styles.title}>FixMate</Text>
-              <Text style={styles.subtitle}>
-                Trusted electricians & plumbers at your doorstep
-              </Text>
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.label}>Continue as</Text>
-              <View style={styles.roleRow}>
-                {(["customer", "provider"] as const).map((r) => (
-                  <Pressable
-                    key={r}
-                    testID={`role-${r}`}
-                    onPress={() => setRole(r)}
-                    style={[
-                      styles.roleBtn,
-                      role === r && { borderColor: colors.brand, backgroundColor: colors.brandTertiary },
-                    ]}
-                  >
-                    <Ionicons
-                      name={r === "customer" ? "person-circle-outline" : "briefcase-outline"}
-                      size={24}
-                      color={role === r ? colors.brand : colors.onSurfaceTertiary}
-                    />
-                    <Text style={[styles.roleTxt, role === r && { color: colors.brand, fontWeight: "700" }]}>
-                      {r === "customer" ? "Customer" : "Service Pro"}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={[styles.label, { marginTop: spacing.lg }]}>Phone number</Text>
-              <View style={styles.phoneRow}>
-                <View style={styles.cc}>
-                  <Text style={styles.ccTxt}>+91</Text>
+        <View style={styles.headerRow}>
+          <Pressable onPress={() => router.back()} style={styles.back} testID="back-btn">
+            <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
+          </Pressable>
+        </View>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+          <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+            {step === "phone" ? (
+              <>
+                <View style={styles.logoWrap}>
+                  <View style={styles.logoBadge}>
+                    <Ionicons name="call" size={36} color={colors.onBrandPrimary} />
+                  </View>
+                  <Text style={styles.title}>Enter your phone</Text>
+                  <Text style={styles.subtitle}>
+                    We&apos;ll send a 6-digit OTP to verify.
+                    {!IS_WEB && "\nOn Expo Go, please use Email login instead."}
+                  </Text>
                 </View>
-                <TextInput
-                  testID="phone-input"
-                  value={phone}
-                  onChangeText={(t) => setPhone(t.replace(/[^0-9]/g, "").slice(0, 10))}
-                  placeholder="98765 43210"
-                  placeholderTextColor={colors.onSurfaceTertiary}
-                  keyboardType="phone-pad"
-                  style={styles.input}
-                />
-              </View>
 
-              <Button
-                testID="send-otp-btn"
-                title="Send OTP"
-                onPress={submit}
-                loading={loading}
-                style={{ marginTop: spacing.xl }}
+                <View style={styles.card}>
+                  <Text style={styles.label}>Full name (new users)</Text>
+                  <TextInput
+                    testID="name-input"
+                    value={name} onChangeText={setName} placeholder="Your name"
+                    placeholderTextColor={colors.onSurfaceTertiary} style={styles.input}
+                  />
+
+                  <Text style={[styles.label, { marginTop: spacing.md }]}>Phone number</Text>
+                  <View style={styles.phoneRow}>
+                    <View style={styles.cc}><Text style={styles.ccTxt}>+91</Text></View>
+                    <TextInput
+                      testID="phone-input"
+                      value={phone}
+                      onChangeText={(t) => setPhone(t.replace(/[^0-9]/g, "").slice(0, 10))}
+                      placeholder="98765 43210" placeholderTextColor={colors.onSurfaceTertiary}
+                      keyboardType="phone-pad" style={[styles.input, { flex: 1 }]}
+                    />
+                  </View>
+
+                  <Button
+                    testID="send-otp-btn"
+                    title="Send OTP" onPress={sendOtp} loading={loading}
+                    style={{ marginTop: spacing.xl }}
+                  />
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.title}>Verify OTP</Text>
+                <Text style={styles.subtitle}>Sent to +91 {phone}</Text>
+
+                <Pressable onPress={() => inputRef.current?.focus()} style={styles.digitsRow}>
+                  {digits.map((d, i) => (
+                    <View
+                      key={i}
+                      style={[
+                        styles.digitBox,
+                        code.length === i && { borderColor: colors.brand },
+                        d !== " " && { backgroundColor: colors.brandTertiary, borderColor: colors.brand },
+                      ]}
+                    >
+                      <Text style={styles.digitTxt}>{d.trim()}</Text>
+                    </View>
+                  ))}
+                </Pressable>
+
+                <TextInput
+                  testID="otp-input" ref={inputRef}
+                  value={code}
+                  onChangeText={(t) => setCode(t.replace(/[^0-9]/g, "").slice(0, 6))}
+                  keyboardType="number-pad" style={styles.hiddenInput}
+                  autoFocus maxLength={6}
+                />
+                <Button testID="verify-otp-btn" title="Verify & Continue" onPress={verifyOtp} loading={loading} style={{ marginTop: spacing.xl }} />
+                <Pressable onPress={() => setStep("phone")} style={{ marginTop: spacing.md }}>
+                  <Text style={{ textAlign: "center", color: colors.brand, fontWeight: "600" }}>Change phone number</Text>
+                </Pressable>
+              </>
+            )}
+
+            {/* Invisible reCAPTCHA container (web only) */}
+            {IS_WEB && (
+              <View
+                nativeID="recaptcha-container"
+                // @ts-ignore - id prop is used on web
+                id="recaptcha-container"
+                style={{ marginTop: spacing.lg }}
               />
-              <Text style={styles.helper}>
-                We&apos;ll send a 6-digit OTP to verify. Dev OTP is 123456.
-              </Text>
-            </View>
+            )}
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -122,36 +197,33 @@ export default function PhoneScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, paddingTop: spacing["2xl"] },
-  logoWrap: { alignItems: "center", marginBottom: spacing["2xl"] },
+  headerRow: { paddingHorizontal: spacing.sm, paddingTop: spacing.xs },
+  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  container: { padding: spacing.lg, paddingTop: 0 },
+  logoWrap: { alignItems: "center", marginBottom: spacing.xl },
   logoBadge: {
-    width: 84, height: 84, borderRadius: 24, backgroundColor: colors.brand,
+    width: 72, height: 72, borderRadius: 20, backgroundColor: colors.brand,
     alignItems: "center", justifyContent: "center", ...shadow.strong,
   },
-  title: { fontSize: 28, fontWeight: "700", color: colors.onSurface, marginTop: spacing.lg },
-  subtitle: {
-    fontSize: 15, color: colors.onSurfaceTertiary, textAlign: "center",
-    marginTop: spacing.sm, paddingHorizontal: spacing.xl,
+  title: { fontSize: 26, fontWeight: "700", color: colors.onSurface, marginTop: spacing.lg, textAlign: "center" },
+  subtitle: { fontSize: 14, color: colors.onSurfaceTertiary, textAlign: "center", marginTop: spacing.xs, paddingHorizontal: spacing.xl },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, ...shadow.card },
+  label: { fontSize: 13, fontWeight: "600", color: colors.onSurfaceTertiary, marginBottom: spacing.xs },
+  input: {
+    height: 52, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary,
+    paddingHorizontal: spacing.md, fontSize: 16, color: colors.onSurface,
   },
-  card: {
-    backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, ...shadow.card,
-  },
-  label: { fontSize: 13, fontWeight: "600", color: colors.onSurfaceTertiary, marginBottom: spacing.sm },
-  roleRow: { flexDirection: "row", gap: spacing.md },
-  roleBtn: {
-    flex: 1, height: 72, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.border,
-    alignItems: "center", justifyContent: "center", gap: 4,
-  },
-  roleTxt: { fontSize: 14, color: colors.onSurfaceSecondary },
   phoneRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   cc: {
     height: 52, paddingHorizontal: spacing.md, borderRadius: radius.md,
     backgroundColor: colors.surfaceSecondary, alignItems: "center", justifyContent: "center",
   },
   ccTxt: { fontSize: 16, fontWeight: "600", color: colors.onSurface },
-  input: {
-    flex: 1, height: 52, borderRadius: radius.md, paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceSecondary, fontSize: 16, color: colors.onSurface,
+  digitsRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.xl, justifyContent: "space-between" },
+  digitBox: {
+    flex: 1, aspectRatio: 1, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.border,
+    alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSecondary,
   },
-  helper: { fontSize: 12, color: colors.onSurfaceTertiary, textAlign: "center", marginTop: spacing.md },
+  digitTxt: { fontSize: 26, fontWeight: "700", color: colors.onSurface },
+  hiddenInput: { position: "absolute", opacity: 0, height: 1, width: 1 },
 });

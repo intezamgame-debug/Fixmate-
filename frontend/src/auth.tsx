@@ -1,74 +1,53 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { api, tokenStore } from "./api";
-
-type User = {
-  id: string;
-  phone: string;
-  role: "customer" | "provider";
-  name?: string;
-  email?: string;
-  address?: string;
-  profile_photo?: string;
-  wallet_balance?: number;
-  loyalty_points?: number;
-  available?: boolean;
-  skills?: string[];
-  experience_years?: number;
-  bio?: string;
-  rating?: number;
-  reviews_count?: number;
-  earnings_total?: number;
-};
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { onAuthStateChanged, signOut, User as FbUser } from "firebase/auth";
+import { auth } from "./firebase";
+import { usersApi, UserDoc, ensureSeed } from "./data";
 
 type AuthContextType = {
-  user: User | null;
+  user: (UserDoc & { uid: string }) | null;
+  fbUser: FbUser | null;
   loading: boolean;
-  setUser: (u: User | null) => void;
-  logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType>({
-  user: null,
-  loading: true,
-  setUser: () => {},
-  logout: async () => {},
-  refresh: async () => {},
+  user: null, fbUser: null, loading: true,
+  refresh: async () => {}, logout: async () => {},
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [fbUser, setFbUser] = useState<FbUser | null>(null);
+  const [user, setUser] = useState<(UserDoc & { uid: string }) | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refresh = useCallback(async () => {
-    try {
-      const token = await tokenStore.get();
-      if (!token) {
-        setUser(null);
-        return;
-      }
-      const me = await api.me();
-      setUser(me);
-    } catch {
-      await tokenStore.clear();
-      setUser(null);
-    }
-  }, []);
+  const loadProfile = async (u: FbUser | null) => {
+    if (!u) { setUser(null); return; }
+    const profile = await usersApi.get(u.uid);
+    if (profile) setUser({ ...profile, uid: u.uid });
+    else setUser(null);
+  };
+
+  const refresh = async () => { await loadProfile(fbUser); };
 
   useEffect(() => {
-    (async () => {
-      await refresh();
+    // fire and forget seed
+    ensureSeed().catch((e) => console.warn("Seed error:", e));
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setFbUser(u);
+      await loadProfile(u);
       setLoading(false);
-    })();
-  }, [refresh]);
+    });
+    return () => unsub();
+  }, []);
 
   const logout = async () => {
-    await tokenStore.clear();
-    setUser(null);
+    await signOut(auth);
+    setUser(null); setFbUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, setUser, logout, refresh }}>
+    <AuthContext.Provider value={{ user, fbUser, loading, refresh, logout }}>
       {children}
     </AuthContext.Provider>
   );

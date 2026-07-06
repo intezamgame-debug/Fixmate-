@@ -5,15 +5,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import dayjs from "dayjs";
 import { colors, radius, spacing } from "@/src/theme";
-import { api } from "@/src/api";
+import { bookingsApi } from "@/src/data";
 
 export default function ProviderHistory() {
   const router = useRouter();
   const [bookings, setBookings] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async () => {
-    // For MVP: providers see the same "confirmed" queue; would filter by accepted status in prod.
-    const list = await api.availableJobs().catch(() => []);
+    const list = await bookingsApi.availableForProvider().catch(() => []);
     setBookings(list);
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));

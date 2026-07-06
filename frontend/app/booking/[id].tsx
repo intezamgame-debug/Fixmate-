@@ -7,7 +7,7 @@ import { Image } from "expo-image";
 import dayjs from "dayjs";
 
 import { colors, radius, spacing } from "@/src/theme";
-import { api } from "@/src/api";
+import { bookingsApi, providersApi } from "@/src/data";
 import { Button } from "@/src/components/Button";
 import { useToast } from "@/src/components/Toast";
 import { useAuth } from "@/src/auth";
@@ -30,14 +30,19 @@ export default function BookingDetail() {
   const [provider, setProvider] = useState<any>(null);
 
   const load = useCallback(async () => {
-    const doc = await api.booking(id!);
+    const doc = await bookingsApi.get(id!);
     setB(doc);
     if (doc?.provider_id) {
-      try { setProvider(await api.provider(doc.provider_id)); } catch {}
+      try { setProvider(await providersApi.get(doc.provider_id)); } catch {}
     }
   }, [id]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    load();
+    if (!id) return;
+    const unsub = bookingsApi.subscribe(id, (fresh) => { if (fresh) setB(fresh); });
+    return () => unsub();
+  }, [load, id]));
 
   if (!b) return null;
 
@@ -45,7 +50,7 @@ export default function BookingDetail() {
   const isTerminal = ["completed", "cancelled", "rejected"].includes(b.status);
 
   const cancel = async () => {
-    await api.updateBookingStatus(b.id, "cancelled");
+    await bookingsApi.cancel(b.id);
     toast.show("Booking cancelled", "info");
     load();
   };

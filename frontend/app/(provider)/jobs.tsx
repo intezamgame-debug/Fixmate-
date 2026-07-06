@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import dayjs from "dayjs";
 
 import { colors, radius, spacing, shadow } from "@/src/theme";
-import { api } from "@/src/api";
+import { bookingsApi, usersApi } from "@/src/data";
 import { useAuth } from "@/src/auth";
 import { useToast } from "@/src/components/Toast";
 
@@ -19,7 +19,7 @@ export default function ProviderJobs() {
   const [available, setAvailable] = useState(user?.available ?? true);
 
   const load = useCallback(async () => {
-    const j = await api.availableJobs();
+    const j = await bookingsApi.availableForProvider();
     setJobs(j);
   }, []);
 
@@ -29,7 +29,7 @@ export default function ProviderJobs() {
     const next = !available;
     setAvailable(next);
     try {
-      await api.updateMe({ available: next });
+      if (user?.uid) await usersApi.update(user.uid, { available: next });
       await refresh();
       toast.show(next ? "You are online" : "You are offline", next ? "success" : "info");
     } catch { setAvailable(!next); }
@@ -37,7 +37,7 @@ export default function ProviderJobs() {
 
   const respond = async (bookingId: string, status: "accepted" | "rejected") => {
     try {
-      await api.updateBookingStatus(bookingId, status);
+      await bookingsApi.updateStatus(bookingId, status);
       toast.show(status === "accepted" ? "Job accepted" : "Job rejected", "success");
       load();
     } catch (e: any) { toast.show(e.message, "error"); }

@@ -4,14 +4,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 import { colors, radius, spacing, shadow } from "@/src/theme";
-import { api } from "@/src/api";
+import { catalogApi } from "@/src/data";
 import { useToast } from "@/src/components/Toast";
 
 export default function OffersScreen() {
   const [offers, setOffers] = useState<any[]>([]);
   const toast = useToast();
 
-  useEffect(() => { api.offers().then(setOffers); }, []);
+  useEffect(() => { catalogApi.offers().then(setOffers); }, []);
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colors.surface }}>

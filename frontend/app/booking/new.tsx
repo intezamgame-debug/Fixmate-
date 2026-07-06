@@ -9,9 +9,10 @@ import { Image } from "expo-image";
 import dayjs from "dayjs";
 
 import { colors, radius, spacing } from "@/src/theme";
-import { api } from "@/src/api";
+import { catalogApi, providersApi, bookingsApi } from "@/src/data";
 import { Button } from "@/src/components/Button";
 import { useToast } from "@/src/components/Toast";
+import { useAuth } from "@/src/auth";
 
 const TIMES = ["09:00", "10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"];
 const UNAVAILABLE_HINT = new Set(["12:00", "17:00"]);
@@ -20,6 +21,7 @@ export default function NewBookingScreen() {
   const { serviceId, providerId } = useLocalSearchParams<{ serviceId: string; providerId: string }>();
   const router = useRouter();
   const toast = useToast();
+  const { user } = useAuth();
 
   const [service, setService] = useState<any>(null);
   const [provider, setProvider] = useState<any>(null);
@@ -38,7 +40,7 @@ export default function NewBookingScreen() {
 
   useEffect(() => {
     (async () => {
-      const [s, p] = await Promise.all([api.service(serviceId!), api.provider(providerId!)]);
+      const [s, p] = await Promise.all([catalogApi.service(serviceId!), providersApi.get(providerId!)]);
       setService(s); setProvider(p);
     })();
   }, [serviceId, providerId]);
@@ -49,23 +51,31 @@ export default function NewBookingScreen() {
   }, [service, emergency]);
 
   const confirm = async () => {
+    if (!user) { toast.show("Please log in", "error"); return; }
     if (!time) { toast.show("Pick a time slot", "error"); return; }
     if (address.trim().length < 5) { toast.show("Enter your address", "error"); return; }
     setLoading(true);
     try {
       const scheduled = days[dayIdx].hour(Number(time.split(":")[0])).minute(0).toISOString();
-      const b = await api.createBooking({
-        service_id: serviceId,
-        provider_id: providerId,
+      const finalPrice = emergency ? Math.round(service.base_price * 1.3) : service.base_price;
+      const b = await bookingsApi.create({
+        customer_id: user.uid,
+        customer_name: user.name,
+        customer_phone: user.phone,
+        service_id: serviceId!,
+        service_name: service.name,
+        provider_id: providerId!,
+        provider_name: provider.name,
         scheduled_at: scheduled,
         address,
         description: desc,
         photos: [],
         emergency,
         payment_method: payment,
+        price: finalPrice,
       });
       toast.show("Booking confirmed!", "success");
-      router.replace({ pathname: "/booking/[id]", params: { id: b.id } });
+      router.replace({ pathname: "/booking/[id]", params: { id: b.id! } });
     } catch (e: any) {
       toast.show(e.message || "Failed", "error");
     } finally { setLoading(false); }

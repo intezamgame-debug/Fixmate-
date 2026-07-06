@@ -9,7 +9,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { LinearGradient } from "expo-linear-gradient";
 
 import { colors, radius, spacing, shadow } from "@/src/theme";
-import { api } from "@/src/api";
+import { catalogApi, providersApi } from "@/src/data";
 import { useAuth } from "@/src/auth";
 
 const W = Dimensions.get("window").width;
@@ -26,7 +26,7 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     const [cats, svcs, offs, provs] = await Promise.all([
-      api.categories(), api.services(), api.offers(), api.providers(),
+      catalogApi.categories(), catalogApi.services(), catalogApi.offers(), providersApi.list(),
     ]);
     setCategories(cats); setServices(svcs); setOffers(offs); setProviders(provs);
   }, []);

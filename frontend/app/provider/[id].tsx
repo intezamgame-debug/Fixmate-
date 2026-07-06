@@ -7,7 +7,7 @@ import { Image } from "expo-image";
 import dayjs from "dayjs";
 
 import { colors, radius, spacing, shadow } from "@/src/theme";
-import { api } from "@/src/api";
+import { providersApi, reviewsApi } from "@/src/data";
 
 export default function ProviderPublic() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -17,9 +17,9 @@ export default function ProviderPublic() {
 
   useEffect(() => {
     (async () => {
-      const prov = await api.provider(id!);
+      const prov = await providersApi.get(id!);
       setP(prov);
-      const rs = await api.providerReviews(id!).catch(() => []);
+      const rs = await reviewsApi.listForProvider(id!).catch(() => []);
       setReviews(rs);
     })();
   }, [id]);

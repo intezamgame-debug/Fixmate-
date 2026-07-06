@@ -23,7 +23,7 @@ function RootNav() {
     if (loading) return;
     const inAuth = segments[0] === "auth" || segments.length === 0;
     if (!user && !inAuth) {
-      router.replace("/auth/phone");
+      router.replace("/auth");
     } else if (user && (segments[0] === "auth" || segments.length === 0)) {
       if (user.role === "provider") router.replace("/jobs");
       else router.replace("/home");

@@ -7,7 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { colors, radius, spacing } from "@/src/theme";
-import { api } from "@/src/api";
+import { catalogApi } from "@/src/data";
 
 export default function ServicesScreen() {
   const params = useLocalSearchParams<{ categoryId?: string; name?: string }>();
@@ -19,7 +19,7 @@ export default function ServicesScreen() {
 
   useEffect(() => {
     (async () => {
-      const [c, s] = await Promise.all([api.categories(), api.services()]);
+      const [c, s] = await Promise.all([catalogApi.categories(), catalogApi.services()]);
       setCategories(c); setServices(s);
     })();
   }, []);

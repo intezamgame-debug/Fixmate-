@@ -8,7 +8,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import dayjs from "dayjs";
 
 import { colors, radius, spacing } from "@/src/theme";
-import { api } from "@/src/api";
+import { bookingsApi } from "@/src/data";
+import { useAuth } from "@/src/auth";
 
 const STATUS_COLOR: Record<string, string> = {
   confirmed: "#F5A623",
@@ -33,18 +34,20 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function BookingsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [bookings, setBookings] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (!user) return;
     try {
-      const b = await api.myBookings();
+      const b = await bookingsApi.listMine(user.uid);
       setBookings(b);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 

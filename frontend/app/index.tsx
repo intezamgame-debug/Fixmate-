@@ -4,7 +4,7 @@ import { useAuth } from "@/src/auth";
 export default function Index() {
   const { user, loading } = useAuth();
   if (loading) return null;
-  if (!user) return <Redirect href="/auth/phone" />;
+  if (!user) return <Redirect href="/auth" />;
   if (user.role === "provider") return <Redirect href="/jobs" />;
   return <Redirect href="/home" />;
 }

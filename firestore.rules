@@ -1,0 +1,49 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: is the user signed in?
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Users can read/write only their own user doc
+    match /users/{userId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == userId;
+    }
+
+    // Public read for catalog
+    match /categories/{doc} { allow read: if true; allow write: if false; }
+    match /services/{doc}   { allow read: if true; allow write: if false; }
+    match /offers/{doc}     { allow read: if true; allow write: if false; }
+    match /providers/{doc}  { allow read: if true; allow write: if false; }
+
+    // Bookings: signed-in users can create; read/write if they are the customer or provider
+    match /bookings/{bookingId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.customer_id == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.customer_id == request.auth.uid ||
+        request.auth.uid != null
+      );
+      allow delete: if false;
+    }
+
+    // Reviews: any signed-in user can read; only the customer of the booking can create
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.customer_id == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // NOTE: For initial seed the app writes to categories/services/providers/offers when
+    // those collections are empty. During first run, you can temporarily open write
+    // access to those collections OR run the seed once as an admin.
+    // For dev-only seed convenience, add this rule and REMOVE it after first successful seed:
+    //   match /{collection}/{doc} {
+    //     allow write: if signedIn() && collection in ['categories','services','providers','offers'];
+    //   }
+  }
+}

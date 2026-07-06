@@ -8,7 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 
 import { colors, radius, spacing } from "@/src/theme";
-import { api } from "@/src/api";
+import { catalogApi, providersApi } from "@/src/data";
 import { Button } from "@/src/components/Button";
 
 export default function ServiceDetail() {
@@ -20,9 +20,9 @@ export default function ServiceDetail() {
 
   useEffect(() => {
     (async () => {
-      const s = await api.service(params.id!);
+      const s: any = await catalogApi.service(params.id!);
       setService(s);
-      const ps = await api.providers(s.category_id);
+      const ps = await providersApi.list(s.category_id);
       setProviders(ps);
       if (ps[0]) setSelected(ps[0].id);
     })();
