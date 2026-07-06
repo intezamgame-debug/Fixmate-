@@ -1,43 +1,54 @@
 # FixMate — Product Requirements
 
 ## Vision
-A premium mobile app for booking verified electricians and plumbers, on demand.
+A premium mobile app for booking verified electricians and plumbers, on demand. Now backed by **Firebase** end-to-end.
 
-## MVP Scope (v1)
-### Customer role
-- Phone OTP auth (dev OTP `123456`)
-- Home: categories (Electrician, Plumber), search entry, hero, offers carousel, popular services grid, nearby pros, SOS FAB
-- Service listing with category chips + search
-- Service detail + provider picker
-- Booking flow: 14-day date slider, time-slot grid, address, description, emergency toggle (+30%), payment method (cash/UPI/wallet), confirm
-- Bookings tab with status chips and pull-to-refresh
-- Booking detail with status timeline (6 steps), call/WhatsApp actions, cancel
-- Offers tab with copy-to-clipboard promo codes and Refer & Earn card
-- Profile tab with wallet balance, loyalty points, logout
-- Provider public profile page with reviews
-- SOS emergency screen with quick contacts (Fire/Police/Ambulance/Support) and 1-tap request
+## Tech Stack (Feb 2026)
+- **Frontend**: Expo 54, React Native 0.81, expo-router, expo-image, expo-linear-gradient
+- **Auth**: Firebase Authentication (Google, Phone OTP + reCAPTCHA, Email/Password)
+- **Database**: Cloud Firestore
+- **Storage**: Firebase Storage (profile photos, booking photos)
+- **Design**: Sage Green (#4A7C59) primary, iOS-native clean
 
-### Provider (Service Pro) role
-- Same phone OTP auth (role = provider)
-- Jobs tab: online/offline toggle, live stats (jobs/rating/earnings), pending job cards with Accept/Reject
-- Earnings tab with hero balance + weekly/monthly/payout breakdown
-- History tab
-- Account tab (verification, skills, withdrawals, reviews, support)
+## Authentication (Firebase)
+- **Google Sign-In**: `signInWithPopup` on web; `expo-auth-session` on native (needs `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`)
+- **Phone OTP**: `signInWithPhoneNumber` + invisible/visible reCAPTCHA on web; native needs a dev build. Errors are humanized via `humanizeFirebaseAuthError`.
+- **Email/Password**: `createUserWithEmailAndPassword`, `signInWithEmailAndPassword`, `sendPasswordResetEmail`.
+- On first sign-in, `users/{uid}` doc is created with: name, email, phone, profile_photo, role, wallet_balance=0, loyalty_points=0, created_at.
 
-### Admin (API-only for MVP)
-- `GET /api/admin/stats` returns customers, providers, bookings, revenue
+## Firestore Collections
+- `users` — customer + provider profiles keyed by Firebase UID
+- `categories` — Electrician, Plumber (seeded on first boot)
+- `services` — 20 services (10 each; seeded)
+- `providers` — 8 verified pros (seeded, avatars + phone)
+- `offers` — 3 promo codes (seeded)
+- `bookings` — one doc per booking with `timeline[]` array, real-time listener on detail screen
+- `reviews` — one doc per rating
 
-## Tech Stack
-- Frontend: Expo 54, React Native 0.81, expo-router, expo-image, expo-linear-gradient, expo-secure-store
-- Backend: FastAPI, MongoDB (motor), JWT (pyjwt)
-- Design: Sage Green (#4A7C59) primary, iOS-native clean, glass accents, generous spacing
+Seeding is idempotent: `ensureSeed()` runs on app boot and only writes if `categories` is empty.
 
-## Data Model
-- users (id, phone, role, name, email, wallet_balance, loyalty_points, provider fields)
-- providers (seeded, id, category_id, rating, reviews_count, experience_years, distance_km, verified, photo)
-- categories, services, offers (seeded)
-- bookings (id, customer_id, service_id, provider_id, scheduled_at, address, description, emergency, payment_method, status, price, timeline[])
-- reviews, otps
+## Screens
+### Customer
+- `/auth` landing (3 methods)
+- `/home` (categories, offers, popular services, nearby pros, SOS FAB)
+- `/services` (all services with category chips + search)
+- `/service/[id]` (detail + provider picker)
+- `/booking/new` (14-day date, time slots, address, description, emergency +30%, payment method)
+- `/booking/[id]` (real-time status timeline with 6 steps, cancel, call/WhatsApp)
+- `/bookings` tab
+- `/offers` tab (promo codes + Refer & Earn)
+- `/profile` tab (wallet, loyalty, logout)
+- `/provider/[id]` (public pro profile with reviews)
+- `/sos` (emergency contacts + 1-tap emergency)
+
+### Service Pro (role=provider)
+- `/jobs` (online toggle, stats, Accept/Reject cards from Firestore real-time)
+- `/earnings`
+- `/history`
+- `/account`
+
+## Firebase Console Setup Required
+See `/app/memory/test_credentials.md`. Key items: enable Google/Phone/Email providers, allow India SMS region, whitelist preview domain, create Firestore + Storage with rules from `/app/firestore.rules` + `/app/storage.rules`.
 
 ## Deferred (post-MVP)
-- Real SMS (Twilio), Razorpay/Stripe payments, Google Maps live tracking, in-app chat, i18n (Hindi), AI chat support, voice search, admin web dashboard, invoice PDFs, push notifications
+- Razorpay/Stripe payments, Google Maps live tracking, in-app chat, i18n (Hindi), AI chat support, voice search, admin web dashboard, invoice PDFs, push notifications (FCM), Cloud Functions for status broadcasts.
