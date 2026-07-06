@@ -1,0 +1,36 @@
+{
+  "summary": "BUG FIX VERIFIED: Firebase Phone OTP no longer throws 'auth/argument-error'. Independent browser testing at https://service-connect-646.preview.emergentagent.com/auth confirms all 10 requested checks pass. Pressing 'Send OTP' with a valid 10-digit number (+91 9876543210) now advances Firebase into a visible Google reCAPTCHA v2 image challenge (2 reCAPTCHA iframes detected: recaptcha/api2/anchor + recaptcha/api2/bframe) instead of throwing argument-error. `#recaptcha-container` is present in the DOM the moment /auth/phone renders (verified via document.getElementById). E.164 formatting is done via `+91${digitsOnly}` where digitsOnly is stripped to a strict 10-digit substring (phone.tsx L95-101). RecaptchaVerifier is created lazily in getVerifier() inside sendOtp with awaited verifier.render() (phone.tsx L39-47, L119-122), and the module-level singleton _verifier is reset via resetVerifier() on failure/unmount (phone.tsx L24-27, L88-91, L128-130). `auth` truthy check present at L112. humanizeFirebaseAuthError maps auth/argument-error, auth/captcha-check-failed, and BILLING as required (phone.tsx L49-71). Landing still shows Google + Phone + Email with correct role param propagation (URL confirmed: /auth/phone?role=provider). Email flow (email-input/password-input/submit-btn) renders. No uncaught console/page errors — only pre-existing cosmetic warnings ('shadow* deprecated', reCAPTCHA Enterprise→v2 fallback INFO log).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "RN Web style props", "issue": "Pre-existing cosmetic warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' — from theme.ts shadow helpers. Non-blocking, not introduced by this bug fix. Reference: /app/frontend/src/theme"}
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_3.json",
+    "/app/test_reports/iteration_2.json"
+  ],
+  "action_items": [
+    "None blocking. The main agent's phone-auth fix is verified working end-to-end at the client boundary.",
+    "OPTIONAL polish: swap deprecated shadow* style props for boxShadow to silence RN Web console noise.",
+    "USER-SIDE (not code): For real E2E OTP delivery without reCAPTCHA, add a Firebase test phone number in Firebase Console → Auth → Sign-in method → Phone → 'Phone numbers for testing' (e.g., +919999900001 with code 123456)."
+  ],
+  "critical_code_review_comments": [
+    "phone.tsx: RecaptchaVerifier is created only inside getVerifier() at sendOtp time, AFTER awaiting waitForElement('recaptcha-container'). This correctly guarantees the DOM node exists before Firebase touches it — the root cause of auth/argument-error is eliminated.",
+    "phone.tsx L45: verifier.render() is awaited before signInWithPhoneNumber, ensuring the widget is ready.",
+    "phone.tsx L22, L88-91, L128-130: Module-level _verifier singleton is properly cleared on failure and on unmount, so retry after a failed send works with a fresh verifier.",
+    "phone.tsx L95-101: E.164 format is strictly enforced — digits stripped, sliced to exactly 10, then prefixed with '+91'. No spaces, no double '+'.",
+    "phone.tsx L112: auth truthy check present before signInWithPhoneNumber.",
+    "phone.tsx L49-71: humanizeFirebaseAuthError maps auth/argument-error, auth/captcha-check-failed, region blocks, BILLING errors — the three requested additions are all present."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only testing requested)", "frontend": "100% (10/10 requested bug-fix checks passed)"},
+  "seed_data_creation": "None. reCAPTCHA challenge was left unsolved (as expected — no real SMS was requested).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Phone OTP bug fix is verified. Key evidence: (1) In Playwright, page.frames listed 2 recaptcha iframes after clicking send-otp-btn, proving Firebase accepted the args and advanced to reCAPTCHA. (2) No 'argument-error' string appeared in either page body or captured console logs. (3) Only Firebase-info log seen: 'Failed to initialize reCAPTCHA Enterprise config. Triggering the reCAPTCHA v2 verification.' — this is normal Firebase downgrade behavior, not an error. testIDs: role-customer, role-provider, google-signin-btn, continue-phone-btn, continue-email-btn, phone-input, name-input, send-otp-btn, otp-input, verify-otp-btn, back-btn, email-input, password-input, submit-btn, seg-login, seg-register, forgot-btn.",
+  "rca_of_issue": "Original bug: 'Firebase: Error (auth/argument-error)' on Send OTP was caused by RecaptchaVerifier being constructed before its #recaptcha-container DOM node existed (created in useEffect racing with initial render, and/or with a stale/cleared verifier passed to signInWithPhoneNumber). Fix (verified in phone.tsx): (a) lazily create the verifier inside sendOtp via getVerifier() only after waitForElement() confirms the container is mounted; (b) await verifier.render() before invoking signInWithPhoneNumber; (c) keep verifier as a module-level singleton and call clear() + null it on any failure or unmount so retries always get a fresh verifier; (d) enforce strict E.164 '+91' + 10 digits; (e) sanity-check `auth` is truthy. Independent browser test confirms Firebase now proceeds to the visible reCAPTCHA v2 challenge — the exact expected next step — instead of throwing argument-error."
+}

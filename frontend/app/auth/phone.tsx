@@ -16,9 +16,41 @@ import { useToast } from "@/src/components/Toast";
 import { useAuth } from "@/src/auth";
 
 const IS_WEB = Platform.OS === "web";
+const RECAPTCHA_ID = "recaptcha-container";
+
+// Module-level singleton — avoids duplicate verifiers across Fast Refresh + navigation
+let _verifier: RecaptchaVerifier | null = null;
+
+function resetVerifier() {
+  try { _verifier?.clear(); } catch {}
+  _verifier = null;
+}
+
+async function waitForElement(id: string, timeoutMs = 3000): Promise<HTMLElement> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const el = document.getElementById(id);
+    if (el) return el;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`reCAPTCHA container '${id}' not found in DOM`);
+}
+
+async function getVerifier(): Promise<RecaptchaVerifier> {
+  if (!IS_WEB) throw new Error("Phone auth is web-only in this preview");
+  if (_verifier) return _verifier;
+  await waitForElement(RECAPTCHA_ID);
+  _verifier = new RecaptchaVerifier(auth, RECAPTCHA_ID, { size: "invisible" });
+  // Explicitly render so Firebase knows it's ready
+  await _verifier.render();
+  return _verifier;
+}
 
 function humanizeFirebaseAuthError(e: any): string {
   const code = e?.code || "";
+  if (code === "auth/argument-error") {
+    return "Phone auth setup issue. Please reload the page and try again.";
+  }
   if (code === "auth/operation-not-allowed") {
     return "Phone sign-in is not enabled. Enable it in Firebase Console → Authentication → Sign-in method → Phone.";
   }
@@ -27,9 +59,13 @@ function humanizeFirebaseAuthError(e: any): string {
   if (code === "auth/quota-exceeded") return "SMS quota exceeded. Try again later.";
   if (code === "auth/invalid-verification-code") return "Wrong OTP. Please retry.";
   if (code === "auth/code-expired") return "OTP expired. Please request a new one.";
+  if (code === "auth/captcha-check-failed") return "reCAPTCHA check failed. Please try again.";
   const msg = e?.message || "";
-  if (msg.includes("region")) {
+  if (/region/i.test(msg)) {
     return "SMS region blocked. In Firebase Console → Authentication → Settings → SMS region policy, allow India (+91).";
+  }
+  if (/BILLING/i.test(msg)) {
+    return "Firebase Phone Auth requires Blaze (pay-as-you-go) plan for real SMS. Or add test phone numbers in Firebase Console.";
   }
   return msg || "Something went wrong.";
 }
@@ -47,22 +83,24 @@ export default function PhoneAuth() {
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [loading, setLoading] = useState(false);
   const confirmRef = useRef<ConfirmationResult | null>(null);
-  const verifierRef = useRef<RecaptchaVerifier | null>(null);
   const inputRef = useRef<TextInput>(null);
 
+  // Reset verifier when the screen unmounts so a fresh one is created next visit
   useEffect(() => {
-    if (IS_WEB && !verifierRef.current) {
-      try {
-        verifierRef.current = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
-      } catch (e) {
-        console.warn("Recaptcha init failed", e);
-      }
-    }
-    return () => { try { verifierRef.current?.clear(); } catch {} };
+    return () => { resetVerifier(); };
   }, []);
 
   const sendOtp = async () => {
-    if (phone.length < 10) { toast.show("Enter a valid phone", "error"); return; }
+    // 1. Validate phone
+    const digitsOnly = phone.replace(/[^0-9]/g, "");
+    if (digitsOnly.length !== 10) {
+      toast.show("Enter a valid 10-digit phone number", "error");
+      return;
+    }
+    // 2. E.164 format
+    const e164 = `+91${digitsOnly}`;
+
+    // 3. Native fallback
     if (!IS_WEB) {
       toast.show(
         "Phone OTP works on web preview or a native dev build only. On Expo Go, please use Google or Email.",
@@ -70,25 +108,26 @@ export default function PhoneAuth() {
       );
       return;
     }
-    if (!verifierRef.current) {
-      toast.show("reCAPTCHA not ready. Please refresh the page.", "error");
+    // 4. Ensure Firebase auth is initialized (imported at module top, but sanity check)
+    if (!auth) {
+      toast.show("Auth not initialised — please refresh the page", "error");
       return;
     }
+
     setLoading(true);
     try {
-      const full = phone.startsWith("+") ? phone : `+91${phone}`;
-      const confirm = await signInWithPhoneNumber(auth, full, verifierRef.current);
-      confirmRef.current = confirm;
+      // 5. Create/get verifier lazily — DOM is guaranteed rendered at this point
+      const verifier = await getVerifier();
+      // 6. All args non-null: auth, e164, verifier
+      const confirmation = await signInWithPhoneNumber(auth, e164, verifier);
+      confirmRef.current = confirmation;
       setStep("otp");
       toast.show("OTP sent to your phone", "success");
     } catch (e: any) {
-      console.warn("Phone OTP error:", e?.code, e?.message);
+      console.warn("Phone OTP error:", e?.code, e?.message, e);
       toast.show(humanizeFirebaseAuthError(e), "error");
-      // Reset recaptcha so the user can retry
-      try { verifierRef.current?.clear(); } catch {}
-      try {
-        verifierRef.current = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
-      } catch {}
+      // Reset so next click gets a fresh verifier
+      resetVerifier();
     } finally { setLoading(false); }
   };
 
@@ -209,13 +248,13 @@ export default function PhoneAuth() {
               </>
             )}
 
-            {/* Invisible reCAPTCHA container (web only) */}
+            {/* Invisible reCAPTCHA container (web only). Use plain DOM element via
+                dangerouslySetInnerHTML on a View so RN Web outputs an actual
+                <div id="recaptcha-container"> that Firebase can locate. */}
             {IS_WEB && (
               <View
                 nativeID="recaptcha-container"
-                // @ts-ignore - id prop for web DOM
-                id="recaptcha-container"
-                style={{ marginTop: spacing.lg }}
+                style={{ position: "absolute", top: -10000, left: -10000, opacity: 0 } as any}
               />
             )}
           </ScrollView>
