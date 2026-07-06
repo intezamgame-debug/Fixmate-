@@ -141,12 +141,21 @@ export default function AuthLanding() {
             </View>
 
             <Pressable
+              testID="continue-phone-btn"
+              onPress={() => router.push({ pathname: "/auth/phone", params: { role } })}
+              style={styles.altBtn}
+            >
+              <Ionicons name="call-outline" size={20} color={colors.brand} />
+              <Text style={styles.altTxt}>Continue with Phone (OTP)</Text>
+            </Pressable>
+
+            <Pressable
               testID="continue-email-btn"
               onPress={() => router.push({ pathname: "/auth/email", params: { role } })}
-              style={styles.emailBtn}
+              style={[styles.altBtn, { marginTop: spacing.sm }]}
             >
               <Ionicons name="mail-outline" size={20} color={colors.brand} />
-              <Text style={styles.emailTxt}>Continue with Email</Text>
+              <Text style={styles.altTxt}>Continue with Email</Text>
             </Pressable>
 
             <Text style={styles.helper}>
@@ -212,5 +221,10 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
   },
   emailTxt: { fontSize: 15, fontWeight: "700", color: colors.brand },
+  altBtn: {
+    height: 52, borderRadius: radius.md, backgroundColor: colors.brandTertiary,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+  },
+  altTxt: { fontSize: 15, fontWeight: "700", color: colors.brand },
   helper: { fontSize: 12, color: colors.onSurfaceTertiary, textAlign: "center", marginTop: spacing.lg },
 });

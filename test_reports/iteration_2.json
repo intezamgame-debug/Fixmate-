@@ -1,0 +1,38 @@
+{
+  "summary": "Firebase Phone OTP restoration verified end-to-end (UI + wiring only, no real SMS round-trip). All 10 requested checks PASS. Landing renders the 3 auth options with the exact testIDs (google-signin-btn, continue-phone-btn, continue-email-btn). Role toggle (role-customer / role-provider) works and role param is preserved into /auth/phone (URL confirmed as /auth/phone?role=provider). /auth/phone renders phone-input, name-input, send-otp-btn, back-btn and the invisible reCAPTCHA container (#recaptcha-container). Pressing Send OTP with a valid 10-digit number successfully triggered the Firebase phone auth flow — the Google reCAPTCHA v2 image challenge iframe was actually rendered (frames: recaptcha/anchor + recaptcha/bframe seen), which proves Phone provider is currently reachable from this Firebase project and the humanizeFirebaseAuthError code paths exist for auth/operation-not-allowed, region-blocked SMS, invalid-phone-number, quota-exceeded, invalid-verification-code, code-expired (verified via file inspection of phone.tsx L20-35). Email flow at /auth/email renders name/email/password/submit/seg-login/seg-register/forgot-btn and validation toasts work. Google button click on web triggers Firebase signInWithPopup (does not crash the app). Post-login routing targets exist: (tabs)/home.tsx → /home for customers and (provider)/jobs.tsx → /jobs for providers.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "RN Web style props", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' — coming from theme.ts shadow helpers used by cards. Cosmetic, non-blocking. Reference: /app/frontend/src/theme (shadow.card, shadow.strong)."},
+      {"component": "pointerEvents prop", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents' — likely from a third-party component (Toast overlay). Cosmetic, non-blocking."}
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_2.json",
+    "/app/test_reports/iteration_1.json",
+    "/app/backend/tests/test_fixmate_backend.py"
+  ],
+  "action_items": [
+    "OPTIONAL: Update /app/memory/test_credentials.md — it still describes the removed backend dev OTP (POST /api/auth/send-otp, code 123456). The app now uses Firebase directly and there is no backend service. Replace with Firebase-based test guidance (Firebase test phone numbers configured in Firebase Console → Auth → Phone → Phone numbers for testing).",
+    "OPTIONAL polish: swap deprecated shadow* style props to boxShadow (or platform-guarded) to silence RN Web console warnings.",
+    "USER-SIDE (not a code fix): The reCAPTCHA v2 challenge now renders correctly, meaning Firebase Phone provider is reachable. If the user still sees 'auth/operation-not-allowed' or 'SMS unable to be sent until this region enabled', they must (a) toggle ON Phone in Firebase Console → Authentication → Sign-in method, and (b) in Authentication → Settings → SMS region policy, allow India (+91). The humanized toast will now surface these exact instructions."
+  ],
+  "critical_code_review_comments": [
+    "phone.tsx correctly re-initializes RecaptchaVerifier after a failed sendOtp so the user can retry without a page refresh (L88-91). Good.",
+    "phone.tsx guards non-web platforms with a clear toast telling the user to use Google/Email on Expo Go (L66-72). Good.",
+    "auth/index.tsx uses signInWithPopup on web and expo-auth-session on native, which is the correct dual-path for Firebase Google auth.",
+    "firebase.ts uses browserLocalPersistence on web + getReactNativePersistence(AsyncStorage) on native — correct.",
+    "Minor: In phone.tsx, `name` state is captured only at the moment of verifyOtp; if the user tabs back to phone step and edits name after OTP was sent, the newer name is used — acceptable behavior.",
+    "Minor: The verifierRef cleanup in useEffect return uses try/empty-catch — fine."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (backend testing not requested, backend service is intentionally stopped)", "frontend": "100% (10/10 requested checks passed)"},
+  "seed_data_creation": "None. No real Firebase account was created and no SMS was requested to be delivered (reCAPTCHA challenge was left unsolved as instructed).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Firebase phone auth is now wired correctly on web via invisible RecaptchaVerifier at #recaptcha-container in /auth/phone. If you need to E2E test real OTP delivery, add a Firebase test phone number (e.g., +919999900001 → code 123456) in Firebase Console → Authentication → Phone → 'Phone numbers for testing'; that bypasses reCAPTCHA and real SMS. All auth screen testIDs: role-customer, role-provider, google-signin-btn, continue-phone-btn, continue-email-btn, phone-input, name-input, send-otp-btn, otp-input, verify-otp-btn, back-btn, email-input, password-input, submit-btn, seg-login, seg-register, forgot-btn.",
+  "rca_of_issue": "The two errors the user reported ('auth/operation-not-allowed' and 'SMS unable to be sent until this region enabled') are Firebase Console configuration errors, not application code bugs. Main agent has (a) restored the /auth/phone screen with a properly-mounted invisible reCAPTCHA container and correct RecaptchaVerifier initialization, (b) added humanizeFirebaseAuthError in phone.tsx (L20-35) that maps auth/operation-not-allowed → clear instruction to enable Phone provider, and region errors → clear instruction to allow India (+91) SMS region, (c) re-added the 'Continue with Phone (OTP)' entry point on the landing (testID=continue-phone-btn) alongside Google and Email. Verified in-browser: pressing Send OTP now advances past 'phone provider disabled' into the actual reCAPTCHA v2 challenge, proving the client-side wiring is correct. Any residual failure the user sees will be surfaced with the humanized message so they know exactly which Firebase Console toggle to flip."
+}
